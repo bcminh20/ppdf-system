@@ -74,9 +74,16 @@ class _RandomSource:
         return self._rng.getrandbits(bits)
 
 
+def _centered_mod(value: int, modulus: int) -> int:
+    """Return the unique signed integer representative in [-modulus/2, modulus/2)."""
+    return (value + modulus // 2) % modulus - modulus // 2
+
+
 def _validate_parameters(dimension: int, coefficient_bits: int, max_attempts: int) -> None:
     if not isinstance(dimension, int) or isinstance(dimension, bool) or dimension < 2:
         raise ValueError("dimension must be an integer >= 2")
+    if dimension & (dimension - 1) != 0:
+        raise ValueError("dimension must be a power of 2 >= 2 for cyclotomic f(x)=x^n+1")
     if not isinstance(coefficient_bits, int) or isinstance(coefficient_bits, bool) or coefficient_bits < 2:
         raise ValueError("coefficient_bits must be an integer >= 2")
     if not isinstance(max_attempts, int) or isinstance(max_attempts, bool) or max_attempts < 1:
@@ -172,12 +179,37 @@ def _derive_r(d: int, w: Sequence[int]) -> int:
 
 
 def _derive_private_w(d: int, r: int, w: Sequence[int]) -> tuple[int, ...]:
-    """Apply the paper's w_i = r*w_i + 1 (mod d) transformation."""
+    """Derive odd private key coefficients via Algorithm 1 recurrence w_{i+1} = r*w_i (mod d).
 
-    derived = tuple((r * int(value) + 1) % d for value in w)
-    if any(math.gcd(value, d) != 1 for value in derived):
-        raise KeyGenerationError("derived private coefficient is not coprime to d")
-    return derived
+    Per Smart-Vercauteren / Zhang-Liu-Lin [77] over f(x) = x^n + 1, the secret vector
+    w_i = centered_mod(w_0 * r^i, d) satisfies w_i * r^j == +-w_{(i+j) mod n} (mod d).
+    For Algorithm 4 decryption [c * w_i]_d mod 2 to recover fresh and homomorphic ciphertexts,
+    d must be odd and w[0] (placed first) must be an odd coefficient coprime to d that
+    satisfies the fresh noise bound ||a x W||_inf < d/2.
+    """
+    if d % 2 == 0:
+        raise KeyGenerationError("resultant d must be odd")
+    n = len(w)
+    seq = [_centered_mod(int(w[0]), d)]
+    for _ in range(n - 1):
+        seq.append(_centered_mod(r * seq[-1], d))
+
+    valid_odds = []
+    for cand in seq:
+        if cand % 2 != 0 and math.gcd(cand, d) == 1:
+            max_fresh = abs(cand) + 2 * sum(abs(_centered_mod(cand * pow(r, j, d), d)) for j in range(n))
+            if max_fresh < d // 2:
+                valid_odds.append(cand)
+
+    if not valid_odds:
+        raise KeyGenerationError("no odd private key w_i satisfies decryption noise bound")
+
+    chosen = valid_odds[0]
+    remaining = [val for val in seq if val != chosen]
+    # Preserve duplicate values if any so total tuple length equals dimension n
+    while len(remaining) < n - 1:
+        remaining.append(chosen)
+    return (chosen, *remaining[: n - 1])
 
 
 def generate_keypair(
@@ -269,6 +301,7 @@ def save_private_key_to_env(
     dimension: int | None = None,
     coefficient_bits: int | None = None,
     overwrite: bool = False,
+    extra_vars: Mapping[str, str] | None = None,
 ) -> Path:
     """Save private key material to a local hidden env file.
 
@@ -287,9 +320,17 @@ def save_private_key_to_env(
         existing["PPDF_KEY_DIMENSION"] = str(dimension)
     if coefficient_bits is not None:
         existing["PPDF_COEFFICIENT_BITS"] = str(coefficient_bits)
+    if extra_vars:
+        for k, v in extra_vars.items():
+            existing[str(k)] = str(v)
     lines = [f"{key}={value}" for key, value in sorted(existing.items())]
     _atomic_write(destination, "\n".join(lines) + "\n", 0o600)
     return destination
+
+
+def load_env_var(key: str, path: str | Path = ".env") -> str | None:
+    """Read an arbitrary string variable from a local `.env` file."""
+    return _read_env(Path(path)).get(key)
 
 
 def load_private_key_from_env(path: str | Path = ".env") -> PrivateKey:

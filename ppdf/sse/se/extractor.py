@@ -33,6 +33,14 @@ DEFAULT_EXCLUDES = (
     "*/BANG_BAN_GIAO_*.md",
     "*/KET_QUA_GOOGLE_DRIVE.md",
     "*/MANIFEST_SHA256.json",
+    "*/ModuleOutput/keywordsearch/*",
+    "*/ModuleOutput/Image Gallery/*",
+    "*/Log/*",
+    "*/Config/*",
+    "*/Cache/*",
+    "*/autopsy.db*",
+    "*.aut",
+    "*/SolrCore.properties",
 )
 
 
@@ -48,7 +56,9 @@ class ExtractedDoc:
     text_chars: int = 0
     text_truncated: bool = False
     read_error: str = ""
+    extension_mismatch: bool = False
     text: str = field(default="", repr=False)
+    raw_payload: bytes = field(default=b"", repr=False)
 
 
 MEDIA_SIGNATURES = (
@@ -279,7 +289,9 @@ def walk_corpus(
                     )
                     order.append(rel)
                     continue
-                existing = records.get(sha256)
+                source_name = Path(rel).parts[0] if Path(rel).parts else ""
+                dedup_key = f"{source_name}\0{sha256}"
+                existing = records.get(dedup_key)
                 if existing is not None:
                     if rel not in existing.aliases:
                         existing.aliases.append(rel)
@@ -297,7 +309,7 @@ def walk_corpus(
                 if truncated:
                     text = text[:max_text_bytes]
                 doc = ExtractedDoc(
-                    doc_id=sha256[:32],
+                    doc_id=hashlib.sha256(dedup_key.encode("utf-8")).hexdigest()[:32],
                     sha256=sha256,
                     size=size,
                     file_type=sniff(data[:HEAD_SAMPLE_BYTES]),
@@ -309,11 +321,11 @@ def walk_corpus(
                     read_error=error,
                     text=text,
                 )
-                records[sha256] = doc
-                order.append(sha256)
+                records[dedup_key] = doc
+                order.append(dedup_key)
                 if progress:
                     progress(seen, doc)
-    return [records[sha] for sha in order]
+    return [records[key] for key in order]
 
 
 def manifest_rows(docs: list[ExtractedDoc]) -> list[dict]:
@@ -321,5 +333,6 @@ def manifest_rows(docs: list[ExtractedDoc]) -> list[dict]:
     for doc in docs:
         row = asdict(doc)
         row.pop("text", None)
+        row.pop("raw_payload", None)
         rows.append(row)
     return rows

@@ -6,6 +6,7 @@ import csv
 import gzip
 import hashlib
 import json
+import re
 import secrets
 import statistics
 import time
@@ -85,9 +86,18 @@ def searchable_text(doc: ExtractedDoc) -> str:
 
 
 def _peke(cfg: Config, work: WorkDirs) -> PEKE:
-    if cfg.master_key:
-        return PEKE(Path(cfg.master_key).read_bytes())
-    return PEKE(load_or_create_key(work.client / "master.key"))
+    search_key = (
+        Path(cfg.master_key).read_bytes()
+        if cfg.master_key
+        else load_or_create_key(work.client / "master.key")
+    )
+    v_key: bytes | None = None
+    if cfg.vault_key_bytes is not None:
+        v_key = cfg.vault_key_bytes
+    elif cfg.vault_key is not None and Path(cfg.vault_key).exists():
+        raw = Path(cfg.vault_key).read_bytes()
+        v_key = bytes.fromhex(raw.decode("utf-8").strip()) if len(raw) >= 64 else raw
+    return PEKE(search_key, vault_key=v_key)
 
 
 def load_lists(cfg: Config) -> list[KeywordList]:
@@ -111,6 +121,8 @@ def load_docs_from_manifest(work: WorkDirs) -> list[ExtractedDoc]:
 
 
 def stage_extract(cfg: Config, work: WorkDirs) -> list[ExtractedDoc]:
+    from ...autopsy_scanner import extract_autopsy_corpus, is_autopsy_root
+
     excludes = cfg.active_excludes()
     started = time.perf_counter()
 
@@ -118,21 +130,31 @@ def stage_extract(cfg: Config, work: WorkDirs) -> list[ExtractedDoc]:
         if index % 25 == 0:
             print(f"  truy xuat {index} file | {doc.canonical_path}")
 
-    docs = walk_corpus(
-        roots=cfg.corpus_roots(),
-        evidence_dir=cfg.evidence_dir,
-        exclude_patterns=excludes,
-        skip_slack=cfg.skip_slack,
-        limit=cfg.limit_docs,
-        max_scan_bytes=cfg.max_scan_bytes,
-        max_text_bytes=cfg.max_text_bytes,
-        content_policy=cfg.content_policy,
-        progress=progress,
-    )
-    for doc in docs:
-        if doc.text:
-            with gzip.open(work.text / f"{doc.doc_id}.txt.gz", "wt", encoding="utf-8", errors="replace") as handle:
-                handle.write(doc.text)
+    if is_autopsy_root(cfg.evidence_dir):
+        docs = extract_autopsy_corpus(
+            cfg.evidence_dir,
+            sources=cfg.sources,
+            max_pc_user_files=cfg.max_pc_user_files,
+        )
+        if cfg.limit_docs is not None:
+            docs = docs[: cfg.limit_docs]
+    else:
+        docs = walk_corpus(
+            roots=cfg.corpus_roots(),
+            evidence_dir=cfg.evidence_dir,
+            exclude_patterns=excludes,
+            skip_slack=cfg.skip_slack,
+            limit=cfg.limit_docs,
+            max_scan_bytes=cfg.max_scan_bytes,
+            max_text_bytes=cfg.max_text_bytes,
+            content_policy=cfg.content_policy,
+            progress=progress,
+        )
+    if cfg.persist_extracted_text:
+        for doc in docs:
+            if doc.text:
+                with gzip.open(work.text / f"{doc.doc_id}.txt.gz", "wt", encoding="utf-8", errors="replace") as handle:
+                    handle.write(doc.text)
     payload = {
         "meta": {
             "created": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -200,6 +222,8 @@ def stage_build(cfg: Config, work: WorkDirs, docs: list[ExtractedDoc], lists: li
                 )
             )
             handle_map[handle.hex()] = doc.doc_id
+    tags_bytes = work.tags_path().stat().st_size
+    vault_bytes = (work.server / "vault.bin").stat().st_size
     index_path = write_server_index(
         work.server,
         {
@@ -212,6 +236,8 @@ def stage_build(cfg: Config, work: WorkDirs, docs: list[ExtractedDoc], lists: li
             "records": len(records),
             "total_tags": total_tags,
             "truncated_records": truncated,
+            "tags_bytes": tags_bytes,
+            "vault_bytes": vault_bytes,
             "built_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "elapsed_seconds": round(time.perf_counter() - started, 2),
             "keyword_files": [str(p) for p in cfg.resolved_keyword_files()],
@@ -221,8 +247,8 @@ def stage_build(cfg: Config, work: WorkDirs, docs: list[ExtractedDoc], lists: li
     save_json(work.client / "handle_map.json", handle_map)
     params = load_json(index_path)["params"]
     params["index_bytes"] = index_path.stat().st_size
-    params["vault_bytes"] = (work.server / "vault.bin").stat().st_size
-    params["tags_bytes"] = work.tags_path().stat().st_size
+    params["vault_bytes"] = vault_bytes
+    params["tags_bytes"] = tags_bytes
     print(f"[index] {len(records)} ban ghi, {total_tags:,} tag ({params['tags_bytes']:,} byte), do sau L={depth}, {params['elapsed_seconds']}s")
     return params
 
@@ -230,10 +256,20 @@ def stage_build(cfg: Config, work: WorkDirs, docs: list[ExtractedDoc], lists: li
 def _read_original(cfg: Config, doc: ExtractedDoc) -> bytes:
     if cfg.content_mode == "index-only":
         return b""
+    if doc.raw_payload:
+        return doc.raw_payload
     try:
         return (cfg.evidence_dir / doc.canonical_path).read_bytes()
     except OSError:
         return b""
+
+
+def _safe_release_filename(meta: dict[str, Any]) -> str:
+    raw_name = Path(meta["canonical_path"]).name or "artifact"
+    safe_name = re.sub(r'[<>:"/\\|?*]', "_", raw_name)
+    if meta.get("parser") == "autopsy_db" and not safe_name.lower().endswith(".json"):
+        safe_name += ".forensic.json"
+    return f"{meta['doc_id'][:12]}__{safe_name}"
 
 
 def stage_token(cfg: Config, work: WorkDirs, kw_list: KeywordList) -> tuple[Path, Path]:
@@ -312,7 +348,7 @@ def stage_release(cfg: Config, work: WorkDirs, result: dict[str, Any], expectati
         content = body[4 + header_length :]
         released = ""
         if content:
-            target = work.released / f"{meta['doc_id'][:12]}__{Path(meta['canonical_path']).name}"
+            target = work.released / _safe_release_filename(meta)
             target.write_bytes(content)
             released = target.name
         rows.append(
@@ -339,11 +375,13 @@ def stage_release(cfg: Config, work: WorkDirs, result: dict[str, Any], expectati
 def stage_selective_release(
     cfg: Config,
     work: WorkDirs,
-    selected_doc_ids: set[str],
+    selected_doc_ids: set[str] | None = None,
     label: str = "selective_evidence",
+    *,
+    selected_handles: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Giai ma CO CHON LOC chi nhung file duoc xac dinh la chung cu nguy co cao (Stage 4.2).
-    
+
     Bao ve quyen rieng tu bang cach giu nguyen ban ma trong vault.bin cho cac file khong thuoc danh sach.
     """
     peke = _peke(cfg, work)
@@ -355,11 +393,20 @@ def stage_selective_release(
     selective_dir = work.results / "selective_evidence"
     selective_dir.mkdir(parents=True, exist_ok=True)
 
+    target_handles: list[str] = []
+    if selected_handles:
+        for h in sorted(selected_handles):
+            if h in records and h in handle_map:
+                target_handles.append(h)
+    if selected_doc_ids:
+        for doc_id in sorted(selected_doc_ids):
+            h = id_to_handle.get(doc_id)
+            if h and h in records and h not in target_handles:
+                target_handles.append(h)
+
     rows: list[dict[str, Any]] = []
-    for doc_id in selected_doc_ids:
-        handle = id_to_handle.get(doc_id)
-        if not handle or handle not in records:
-            continue
+    for handle in target_handles:
+        doc_id = handle_map[handle]
         record = records[handle]
         handle_bytes = bytes.fromhex(record.handle)
         blob = read_region(work.server / "vault.bin", record.offset, record.length)
@@ -369,11 +416,12 @@ def stage_selective_release(
         content = body[4 + header_length :]
         released_path = ""
         if content:
-            target = selective_dir / f"{meta['doc_id'][:12]}__{Path(meta['canonical_path']).name}"
+            target = selective_dir / _safe_release_filename(meta)
             target.write_bytes(content)
             released_path = target.name
         rows.append(
             {
+                "blind_handle": handle,
                 "doc_id": meta["doc_id"],
                 "file_path": meta["canonical_path"],
                 "sha256": meta["sha256"],
@@ -423,10 +471,13 @@ def raw_keyword_hits(cfg: Config, docs: list[ExtractedDoc], keywords: list[Keywo
         if needle.isascii():
             needles.append((kw.text, needle, kw.text.lower().encode("utf-16-le")))
     for doc in docs:
-        try:
-            data = (cfg.evidence_dir / doc.canonical_path).read_bytes()
-        except OSError:
-            continue
+        if doc.raw_payload:
+            data = doc.raw_payload
+        else:
+            try:
+                data = (cfg.evidence_dir / doc.canonical_path).read_bytes()
+            except OSError:
+                continue
         lowered = data.lower()
         candidates = [text for text, needle, needle16 in needles if needle in lowered or needle16 in lowered]
         if not candidates:
@@ -601,8 +652,9 @@ def leakage_profile(cfg: Config, work: WorkDirs, lists: list[KeywordList]) -> di
 
 
 def write_markdown_report(cfg: Config, work: WorkDirs, params: dict[str, Any], report: dict[str, Any], leak: dict[str, Any]) -> Path:
+    op_label = MODE_LABEL.get(cfg.mode, cfg.mode.upper())
     lines = [
-        "# Tìm kiếm mù trên dữ liệu mã hóa (Searchable Encryption, phép OR)",
+        f"# Tìm kiếm mù trên dữ liệu mã hóa (Searchable Encryption, phép {op_label})",
         "",
         f"Ngày chạy: {time.strftime('%Y-%m-%d %H:%M:%S')} | Phạm vi: {', '.join(cfg.sources)} | Chế độ nội dung: {params['content_mode']} | Chính sách đọc: {params['content_policy']}",
         "",
@@ -699,19 +751,64 @@ def write_markdown_report(cfg: Config, work: WorkDirs, params: dict[str, Any], r
     return path
 
 
+def _filter_or_matching_docs(cfg: Config, docs: list[ExtractedDoc], lists: list[KeywordList]) -> list[ExtractedDoc]:
+    """Step 2.1 Disjunctive OR pre-filter: exclude non-matching personal files before encryption."""
+    from pathlib import Path
+
+    list_patterns = [
+        (
+            set(kw_list.scope),
+            [phrase_to_regex(kw.text, kw.whole, kw.literal, cfg.case_sensitive) for kw in kw_list.keywords],
+        )
+        for kw_list in lists
+    ]
+    matched: list[ExtractedDoc] = []
+    for doc in docs:
+        src = Path(doc.canonical_path).parts[0] if Path(doc.canonical_path).parts else ""
+        haystack = searchable_text(doc)
+        if any(
+            (not scope or src in scope) and any(pat.search(haystack) for pat in pats)
+            for scope, pats in list_patterns
+        ):
+            matched.append(doc)
+    return matched
+
+
 def run_all(cfg: Config) -> dict[str, Any]:
     work = WorkDirs.open(cfg)
-    lists = load_lists(cfg)
-    docs = stage_extract(cfg, work)
+    raw_lists = load_lists(cfg)
+    lists = [kl for kl in raw_lists if kl.use_for_ingest] or raw_lists
+    all_docs = stage_extract(cfg, work)
+    if cfg.filter_or_before_index:
+        docs = _filter_or_matching_docs(cfg, all_docs, lists)
+        discarded = len(all_docs) - len(docs)
+        # Update corpus_manifest.json so only Cr_kw (case-related docs) remain in working corpus
+        manifest_path = work.client / "corpus_manifest.json"
+        manifest_payload = load_json(manifest_path)
+        kept_ids = {d.doc_id for d in docs}
+        manifest_payload["documents"] = [
+            row for row in manifest_payload["documents"] if row["doc_id"] in kept_ids
+        ]
+        manifest_payload["meta"]["or_filtered_documents"] = len(docs)
+        manifest_payload["meta"]["discarded_non_matching_docs"] = discarded
+        save_json(manifest_path, manifest_payload)
+        print(f"[or_filter] Loc so bo (Buoc 2.1 OR): giu lai {len(docs)}/{len(all_docs)} file (Cr_kw), loai bo ngay {discarded} file khong lien quan.")
+    else:
+        docs = all_docs
+        discarded = 0
+
     params = stage_build(cfg, work, docs, lists)
+    params["total_scanned_docs"] = len(all_docs)
+    params["discarded_non_matching_docs"] = discarded
     for kw_list in lists:
         token_path, expectation_path = stage_token(cfg, work, kw_list)
         result = stage_search(work, token_path)
-        stage_release(cfg, work, result, load_json(expectation_path))
+        if cfg.auto_release:
+            stage_release(cfg, work, result, load_json(expectation_path))
     report = stage_verify(cfg, work, docs, lists)
     leak = leakage_profile(cfg, work, lists)
     write_markdown_report(cfg, work, params, report, leak)
-    return {"params": params, "report": report, "leakage": leak}
+    return {"params": params, "report": report, "leakage": leak, "docs": docs}
 
 
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:

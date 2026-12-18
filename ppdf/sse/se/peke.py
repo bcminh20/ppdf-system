@@ -75,10 +75,13 @@ class Trapdoor:
 
 
 class PEKE:
-    def __init__(self, key: bytes):
+    def __init__(self, key: bytes, vault_key: bytes | None = None):
         if len(key) != KEY_BYTES:
             raise ValueError("Khoa master phai dai 32 byte")
         self.key = key
+        self.vault_key = vault_key if vault_key is not None else key
+        if len(self.vault_key) != KEY_BYTES:
+            raise ValueError("Khoa vault phai dai 32 byte")
 
     def file_handle(self, doc_id: str) -> bytes:
         return _prf(self.key, DOMAIN_FILE + doc_id.encode("utf-8"))
@@ -95,7 +98,7 @@ class PEKE:
         return _prf(self.trapdoor_value(gram), doc_handle)[:TAG_BYTES]
 
     def data_key(self, doc_id: str) -> bytes:
-        return HKDF(algorithm=SHA256(), length=32, info=DOMAIN_DATAKEY + doc_id.encode("utf-8"), salt=None).derive(self.key)
+        return HKDF(algorithm=SHA256(), length=32, info=DOMAIN_DATAKEY + doc_id.encode("utf-8"), salt=None).derive(self.vault_key)
 
     def encrypt_blob(self, doc_id: str, plaintext: bytes, aad: bytes) -> tuple[bytes, bytes]:
         nonce = secrets.token_bytes(12)

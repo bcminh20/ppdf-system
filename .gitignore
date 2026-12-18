@@ -16,6 +16,10 @@ build/
 *.key
 public_key.json
 secret_key*.json
+sse_search.key
+
+# IDE
+.vscode/
 
 # Output data
 outputs/

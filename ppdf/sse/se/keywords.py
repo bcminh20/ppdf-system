@@ -40,6 +40,8 @@ class KeywordList:
     modified: str
     source: Path | None
     keywords: list[Keyword] = field(default_factory=list)
+    use_for_ingest: bool = True
+    scope: tuple[str, ...] = ()
 
     @property
     def max_token_count(self) -> int:
@@ -57,11 +59,16 @@ def parse_keyword_xml(path: Path, case_sensitive: bool = False) -> list[KeywordL
     lists: list[KeywordList] = []
     nodes = [root] if root.tag == "keyword_list" else list(root.iter("keyword_list"))
     for node in nodes:
+        list_name = (node.get("name") or (node.findtext("name") or "")).strip() or path.stem
+        scope_raw = node.get("scope") or ""
+        scope = tuple(s.strip() for s in scope_raw.split(",") if s.strip())
         kw_list = KeywordList(
-            name=node.get("name") or path.stem,
+            name=list_name,
             created=node.get("created") or "",
             modified=node.get("modified") or "",
             source=path,
+            use_for_ingest=_as_bool(node.get("use_for_ingest"), True),
+            scope=scope,
         )
         for kw in node.iter("keyword"):
             text = (kw.text or "")
@@ -95,7 +102,7 @@ def make_custom_keyword_list(
     """Tạo KeywordList động từ chuỗi từ khóa phân tách bằng dấu phẩy hoặc chấm phẩy."""
     raw_terms = [t.strip() for t in keywords_str.replace(";", ",").split(",") if t.strip()]
     kws = [
-        build_keyword(term, literal=False, whole=False, list_name=name, case_sensitive=case_sensitive)
+        build_keyword(term, literal=True, whole=True, list_name=name, case_sensitive=case_sensitive)
         for term in raw_terms
     ]
     return KeywordList(

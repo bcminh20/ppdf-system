@@ -1,0 +1,19 @@
+﻿corpus,query_label,model,N,matched_count,decrypted_count,exposure_rate_pct,privacy_preservation_pct,t_query_s,t_total_s
+Autospy (N=150),Không lọc (Pure HE),Pure HE,150,150,99,66.0,34.0,23.7513,24.0169
+Autospy (N=150),Hẹp (3 từ AND),Pure SSE,150,1,1,0.667,99.333,0.0046,0.2717
+Autospy (N=150),Hẹp (3 từ AND),Hybrid (SSE+HE),150,1,1,0.667,99.333,0.0021,0.1864
+Autospy (N=150),Vừa (2 từ AND),Pure SSE,150,14,14,9.333,90.667,0.0063,0.2734
+Autospy (N=150),Vừa (2 từ AND),Hybrid (SSE+HE),150,14,2,1.333,98.667,0.1929,0.3772
+Autospy (N=150),Rộng (1 từ),Pure SSE,150,20,20,13.333,86.667,0.0071,0.2742
+Autospy (N=150),Rộng (1 từ),Hybrid (SSE+HE),150,20,3,2.0,98.0,0.4,0.5843
+Autospy (N=150),Toàn bộ OR,Pure SSE,150,44,44,29.333,70.667,0.0386,0.3057
+Autospy (N=150),Toàn bộ OR,Hybrid (SSE+HE),150,44,12,8.0,92.0,2.0579,2.2422
+Autospy (N=300),Không lọc (Pure HE),Pure HE,300,300,220,73.333,26.667,98.5335,99.0557
+Autospy (N=300),Hẹp (3 từ AND),Pure SSE,300,1,1,0.333,99.667,0.0084,0.479
+Autospy (N=300),Hẹp (3 từ AND),Hybrid (SSE+HE),300,1,1,0.333,99.667,0.0028,0.3102
+Autospy (N=300),Vừa (2 từ AND),Pure SSE,300,14,14,4.667,95.333,0.0081,0.4787
+Autospy (N=300),Vừa (2 từ AND),Hybrid (SSE+HE),300,14,2,0.667,99.333,0.1927,0.5001
+Autospy (N=300),Rộng (1 từ),Pure SSE,300,30,30,10.0,90.0,0.0102,0.4808
+Autospy (N=300),Rộng (1 từ),Hybrid (SSE+HE),300,30,6,2.0,98.0,0.8966,1.204
+Autospy (N=300),Toàn bộ OR,Pure SSE,300,73,73,24.333,75.667,0.0658,0.5364
+Autospy (N=300),Toàn bộ OR,Hybrid (SSE+HE),300,73,28,9.333,90.667,5.696,6.0034

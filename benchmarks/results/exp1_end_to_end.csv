@@ -1,0 +1,5 @@
+﻿model,N,indexed_count,he_input_count,pairwise_circuits,decrypted_count,exposure_rate_pct,privacy_preservation_pct,t_setup_s,t_analytics_s,t_decrypt_s,t_query_s,t_query_s_std,t_total_s,repeats,pre_stage4_plaintext,stage3_membership_leak,query_speedup_vs_pure_he,total_speedup_vs_pure_he
+Pure SSE (OR),150,150,0,0,44,29.333,70.667,0.2671,0.0284,0.0127,0.0411,0.0102,0.3082,5,0,0,577.89,77.93
+Pure SSE (AND),150,150,0,0,14,9.333,90.667,0.2671,0.003,0.004,0.007,0.0012,0.2741,5,0,0,3393.04,87.62
+Pure HE,150,150,150,11175,99,66.0,34.0,0.2656,22.2232,1.5281,23.7513,1.3483,24.0169,5,0,0,1.0,1.0
+Hybrid (SSE + HE),150,44,14,91,2,1.333,98.667,0.1843,0.1789,0.016,0.195,0.0031,0.3793,5,0,0,121.8,63.32

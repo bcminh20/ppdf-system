@@ -104,6 +104,44 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(totals["false_negative"], 0)
             self.assertEqual(totals["blind_docs"], 3)
 
+    def test_unified_xml_schema_and_scope_ingest(self) -> None:
+        from ppdf.sse.se.keywords import parse_keyword_xml
+        from ppdf.he.extract_encrypt import load_source_dictionaries
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            xml_path = root / "TuKhoa_Unified.xml"
+            xml_path.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<keyword_lists>\n'
+                '  <keyword_list use_for_ingest="true" scope="PC,RM1">\n'
+                '    <name>List_Assets</name>\n'
+                '    <keyword literal="true" whole="false">secret</keyword>\n'
+                '  </keyword_list>\n'
+                '  <keyword_list use_for_ingest="true" scope="PC">\n'
+                '    <name>List_PC_Only</name>\n'
+                '    <keyword literal="true" whole="true">upload</keyword>\n'
+                '  </keyword_list>\n'
+                '  <keyword_list use_for_ingest="false" scope="PC,RM1,RM2">\n'
+                '    <name>List_Triage_Only</name>\n'
+                '    <keyword literal="true" whole="true">ext_mismatch</keyword>\n'
+                '  </keyword_list>\n'
+                '</keyword_lists>\n',
+                encoding="utf-8",
+            )
+            parsed = parse_keyword_xml(xml_path)
+            self.assertEqual([kl.name for kl in parsed], ["List_Assets", "List_PC_Only", "List_Triage_Only"])
+            self.assertEqual(parsed[0].scope, ("PC", "RM1"))
+            self.assertTrue(parsed[0].use_for_ingest)
+            self.assertFalse(parsed[0].keywords[0].whole)
+            self.assertFalse(parsed[2].use_for_ingest)
+
+            dicts, is_legacy = load_source_dictionaries(root)
+            self.assertFalse(is_legacy)
+            self.assertEqual(dicts["PC"], [("secret", False), ("upload", True)])
+            self.assertEqual(dicts["RM1"], [("secret", False)])
+            self.assertEqual(dicts["RM2"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

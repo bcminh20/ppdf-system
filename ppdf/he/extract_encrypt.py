@@ -12,6 +12,7 @@ import hashlib
 import json
 import platform
 import re
+import shutil
 import sys
 import uuid
 import zipfile
@@ -41,6 +42,7 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 
 def verify_manifest(root: Path) -> dict[str, dict]:
     entries = json.loads((root / "MANIFEST_SHA256.json").read_text(encoding="utf-8-sig"))
+    replacement_xmls = list(root.glob("TuKhoa_*.xml"))
     checked = {}
     for entry in entries:
         rel = entry["path"].replace("\\", "/")
@@ -49,6 +51,10 @@ def verify_manifest(root: Path) -> dict[str, dict]:
             raise ValueError(f"manifest path escapes input directory: {rel}")
         if rel in checked:
             raise ValueError(f"duplicate manifest path: {rel}")
+        is_legacy_root_xml = "/" not in rel and rel.startswith("TuKhoa_") and rel.endswith(".xml")
+        if is_legacy_root_xml and not path.exists() and replacement_xmls:
+            print(f"WARNING: skipping replaced keyword dictionary in manifest: {rel}", file=sys.stderr, flush=True)
+            continue
         if not path.is_file() or path.stat().st_size != entry["bytes"] or digest(path) != entry["sha256"].lower():
             raise ValueError(f"manifest verification failed: {rel}")
         checked[rel] = entry
@@ -59,8 +65,8 @@ def load_keywords(path: Path) -> list[str]:
     elements = ET.parse(path).getroot().iter("keyword")
     result = []
     for node in elements:
-        if node.get("literal") != "true" or node.get("whole") != "true":
-            raise ValueError(f"only literal, whole-word keywords are supported: {path}")
+        if node.get("literal") not in (None, "true") or node.get("whole") not in (None, "true", "false"):
+            raise ValueError(f"only literal keywords are supported: {path}")
         keyword = (node.text or "").strip().casefold()
         if keyword and keyword not in result:
             result.append(keyword)
@@ -69,9 +75,59 @@ def load_keywords(path: Path) -> list[str]:
     return result
 
 
-def keyword_matches(text: str, keywords: list[str]) -> set[str]:
+def load_source_dictionaries(root: Path) -> tuple[dict[str, list[tuple[str, bool]]], bool]:
+    """Load per-source keyword dictionaries returning (dict_map, is_legacy_split)."""
+    legacy_pc = root / "TuKhoa_PC.xml"
+    legacy_rm = root / "TuKhoa_RM1_RM2.xml"
+    if legacy_pc.is_file() and legacy_rm.is_file():
+        pc_kws = [(kw, True) for kw in load_keywords(legacy_pc)]
+        rm_kws = [(kw, True) for kw in load_keywords(legacy_rm)]
+        return {"PC": pc_kws, "RM1": rm_kws, "RM2": rm_kws}, True
+
+    xml_files = sorted(root.glob("TuKhoa_*.xml"))
+    if not xml_files:
+        raise FileNotFoundError(f"No TuKhoa_*.xml keyword file found in {root}")
+
+    per_source: dict[str, list[tuple[str, bool]]] = {"PC": [], "RM1": [], "RM2": []}
+    seen: dict[str, set[str]] = {"PC": set(), "RM1": set(), "RM2": set()}
+    for xml_path in xml_files:
+        xml_root = ET.parse(xml_path).getroot()
+        nodes = [xml_root] if xml_root.tag == "keyword_list" else list(xml_root.iter("keyword_list"))
+        for node in nodes:
+            if (node.get("use_for_ingest") or "true").strip().lower() in {"0", "false", "no"}:
+                continue
+            scope_raw = node.get("scope") or "PC,RM1,RM2"
+            scopes = [s.strip() for s in scope_raw.split(",") if s.strip()]
+            for kw_node in node.iter("keyword"):
+                if kw_node.get("literal") not in (None, "true"):
+                    raise ValueError(f"only literal keywords are supported: {xml_path}")
+                kw = (kw_node.text or "").strip().casefold()
+                whole = (kw_node.get("whole") or "true").strip().lower() in {"1", "true", "yes"}
+                if not kw:
+                    continue
+                for src in scopes:
+                    per_source.setdefault(src, [])
+                    seen.setdefault(src, set())
+                    if kw not in seen[src]:
+                        seen[src].add(kw)
+                        per_source[src].append((kw, whole))
+    if not any(per_source.values()):
+        raise ValueError(f"empty keyword dictionary across {xml_files}")
+    return per_source, False
+
+
+def keyword_matches(text: str, keywords: list[str] | list[tuple[str, bool]]) -> set[str]:
     normalized = text.casefold()
-    return {kw for kw in keywords if re.search(r"(?<!\w)" + re.escape(kw) + r"(?!\w)", normalized)}
+    matched = set()
+    for item in keywords:
+        if isinstance(item, tuple):
+            kw, whole = item
+        else:
+            kw, whole = item, True
+        pat = (r"(?<!\w)" + re.escape(kw) + r"(?!\w)") if whole else re.escape(kw)
+        if re.search(pat, normalized):
+            matched.add(kw)
+    return matched
 
 
 def detect_format(path: Path) -> str:
@@ -138,7 +194,7 @@ def concealment(path: str, *, mismatch: bool = False) -> tuple[int, list[str]]:
     flags = []
     if mismatch:
         flags.append("extension_mismatch")
-    if any(token in path for token in ("$OrphanFiles/", "$CarvedFiles/")):
+    if any(token in path for token in ("$OrphanFiles/", "$OrphanFiles_đổi đuôi/", "$CarvedFiles/")):
         flags.append("recovered_path")
     if path.casefold().endswith("-slack"):
         flags.append("slack_path")
@@ -165,11 +221,11 @@ def new_record(source: str, path: str) -> dict:
 
 
 def build_features(root: Path, manifest: dict) -> tuple[list[dict], dict]:
-    dictionaries = {"PC": load_keywords(root / "TuKhoa_PC.xml"),
-                    "RM2": load_keywords(root / "TuKhoa_RM1_RM2.xml"),
-                    "RM1": load_keywords(root / "TuKhoa_RM1_RM2.xml")}
+    dictionaries, is_legacy_split = load_source_dictionaries(root)
+    dict_word_sets = {src: {kw for kw, _ in pairs} for src, pairs in dictionaries.items()}
     records = {}
     csv_counts = {}
+    skipped_legacy_csv_rows = 0
     for path in sorted((root / "PC/KeywordHits").glob("*.csv")) + sorted((root / "RM2").glob("hits_*.csv")):
         source = path.relative_to(root).parts[0]
         rows = read_csv(path)
@@ -178,10 +234,18 @@ def build_features(root: Path, manifest: dict) -> tuple[list[dict], dict]:
             source_path = row["File Path"]
             record = records.setdefault((source, source_path), new_record(source, source_path))
             keyword = row["Keyword"].strip().casefold()
-            if keyword not in dictionaries[source]:
-                raise ValueError(f"unexpected keyword in {path}: {keyword}")
-            record["indexed_keywords"].append(keyword)
-            record["index_references"].append({"csv": str(path.relative_to(root)), "record": row_number})
+            if is_legacy_split:
+                if keyword not in dict_word_sets[source]:
+                    raise ValueError(f"unexpected keyword in {path}: {keyword}")
+                record["indexed_keywords"].append(keyword)
+                record["index_references"].append({"csv": str(path.relative_to(root)), "record": row_number})
+            else:
+                mapped = keyword_matches(keyword, dictionaries.get(source, []))
+                if mapped:
+                    record["indexed_keywords"].extend(sorted(mapped))
+                    record["index_references"].append({"csv": str(path.relative_to(root)), "record": row_number})
+                else:
+                    skipped_legacy_csv_rows += 1
 
     # Map exported files to original image paths when the correspondence is unambiguous.
     local_to_source = {}
@@ -218,12 +282,13 @@ def build_features(root: Path, manifest: dict) -> tuple[list[dict], dict]:
                 raise ValueError(f"renamed copy differs from original: {new_rel}")
             aliases.setdefault(old_rel, []).append(new_rel)
 
+    aliased_renamed_paths = {p for paths in aliases.values() for p in paths}
     exclusions = []
     extracted_count = 0
     for rel_raw in sorted(manifest):
         rel = rel_raw.replace("\\", "/")
         path = root / rel
-        if rel.startswith("RM2/$OrphanFiles_đổi đuôi/"):
+        if rel in aliased_renamed_paths:
             continue
         if path.suffix.casefold() in {".md", ".xml"} or path.name in EXCLUDED_NAMES or (path.suffix == ".csv" and rel != "PC/emails.csv"):
             exclusions.append({"path": rel, "reason": "handoff_control_or_verification"})
@@ -255,9 +320,11 @@ def build_features(root: Path, manifest: dict) -> tuple[list[dict], dict]:
         score, flags = concealment(scoring_path, mismatch=record.get("extension_mismatch", False))
         record.update(keyword_count=len(record["matched_keywords"]), concealment_score=score,
                       concealment_indicators=flags, selected=bool(record["matched_keywords"]))
-        record["V_i"] = [record["keyword_count"], score]
+        record["V_i"] = [min(record["keyword_count"], 255), min(score, 255)]
         result.append(record)
-    return result, {"dictionaries": dictionaries, "csv_row_counts": csv_counts,
+    plain_dicts = {src: [kw for kw, _ in pairs] for src, pairs in dictionaries.items()}
+    return result, {"dictionaries": plain_dicts, "csv_row_counts": csv_counts,
+                    "skipped_legacy_csv_rows": skipped_legacy_csv_rows,
                     "excluded_control_files": exclusions, "renamed_alias_count": sum(map(len, aliases.values()))}
 
 
@@ -266,14 +333,16 @@ def write_json(path: Path, payload: object, *, private: bool = False) -> None:
     path.chmod(0o600 if private else 0o644)
 
 
-def run(root: Path, public_key_path: Path, output: Path, *, dimension: int = 8, bit_width: int = 8) -> dict:
+def run(root: Path, public_key_path: Path, output: Path, *, dimension: int = 8, bit_width: int = 8, overwrite: bool = False) -> dict:
     root, output = root.resolve(), output.resolve()
     if not root.is_dir():
         raise ValueError(f"input directory does not exist: {root}")
     if output.is_relative_to(root):
         raise ValueError("output must be outside the evidence directory")
     if output.exists():
-        raise FileExistsError(f"output already exists; choose a fresh directory: {output}")
+        if not overwrite:
+            raise FileExistsError(f"output already exists; choose a fresh directory: {output}")
+        shutil.rmtree(output)
     cipher = Algorithm2(load_public_key(public_key_path), dimension)
     print("Verifying source SHA-256 manifest before processing", file=sys.stderr, flush=True)
     manifest = verify_manifest(root)

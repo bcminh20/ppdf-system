@@ -1,0 +1,7 @@
+﻿model,N,indexed_count,he_input_count,pairwise_circuits,decrypted_count,exposure_rate_pct,privacy_preservation_pct,t_setup_s,t_analytics_s,t_decrypt_s,t_query_s,t_query_s_std,t_total_s,repeats,pre_stage4_plaintext,stage3_membership_leak,sigma_pct,pure_he_t_query_s,pure_he_t_total_s,query_speedup_vs_pure_he
+Hybrid (SSE + HE),200,56,10,45,4,2.0,98.0,0.2313,0.0941,0.0091,0.1032,0.0027,0.3345,3,0,0,5.0,41.6482,41.996,403.57
+Hybrid (SSE + HE),200,56,20,190,9,4.5,95.5,0.2313,0.367,0.0311,0.3981,0.007,0.6294,3,0,0,10.0,41.6482,41.996,104.62
+Hybrid (SSE + HE),200,56,50,1225,29,14.5,85.5,0.2313,2.411,0.1815,2.5926,0.0226,2.8239,3,0,0,25.0,41.6482,41.996,16.06
+Hybrid (SSE + HE),200,56,100,4950,66,33.0,67.0,0.2313,9.8513,0.6963,10.5476,0.2678,10.7789,3,0,0,50.0,41.6482,41.996,3.95
+Hybrid (SSE + HE),200,56,150,11175,99,49.5,50.5,0.2313,22.1256,1.6335,23.7591,0.0,23.9904,1,0,0,75.0,41.6482,41.996,1.75
+Hybrid (SSE + HE),200,56,200,19900,139,69.5,30.5,0.2313,39.95,2.8724,42.8223,0.0,43.0536,1,0,0,100.0,41.6482,41.996,0.97

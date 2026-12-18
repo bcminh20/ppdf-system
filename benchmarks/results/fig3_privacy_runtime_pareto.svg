@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 470" width="980" height="470" font-family="Segoe UI, Arial, sans-serif">
+  <rect x="0" y="0" width="980" height="470" fill="#ffffff"/>
+  <text x="490" y="30" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Thí nghiệm 3: Đánh đổi Privacy vs. Query Runtime trên KetQua/Autospy (Pareto)</text>
+  <text x="490" y="52" text-anchor="middle" font-size="12.5" fill="#475569">Góc dưới bên trái (Thời gian truy vấn nhỏ + Exposure Rate thấp) là vùng tối ưu Pareto</text>
+  <text x="270" y="81" text-anchor="middle" font-size="14" font-weight="600" fill="#1e293b">(a) Tập Autospy (N=150)</text>
+  <line x1="80" y1="365.0" x2="460" y2="365.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="72" y="369.0" text-anchor="end" font-size="11" fill="#334155">0%</text>
+  <line x1="80" y1="311.0" x2="460" y2="311.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="72" y="315.0" text-anchor="end" font-size="11" fill="#334155">20%</text>
+  <line x1="80" y1="257.0" x2="460" y2="257.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="72" y="261.0" text-anchor="end" font-size="11" fill="#334155">40%</text>
+  <line x1="80" y1="203.0" x2="460" y2="203.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="72" y="207.0" text-anchor="end" font-size="11" fill="#334155">60%</text>
+  <line x1="80" y1="149.0" x2="460" y2="149.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="72" y="153.0" text-anchor="end" font-size="11" fill="#334155">80%</text>
+  <line x1="80" y1="95.0" x2="460" y2="95.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="72" y="99.0" text-anchor="end" font-size="11" fill="#334155">100%</text>
+  <line x1="80.0" y1="95" x2="80.0" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="80.0" y="383" text-anchor="middle" font-size="11" fill="#334155">0.00s</text>
+  <line x1="206.7" y1="95" x2="206.7" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="206.7" y="383" text-anchor="middle" font-size="11" fill="#334155">10.0s</text>
+  <line x1="333.3" y1="95" x2="333.3" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="333.3" y="383" text-anchor="middle" font-size="11" fill="#334155">20.0s</text>
+  <line x1="460.0" y1="95" x2="460.0" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="460.0" y="383" text-anchor="middle" font-size="11" fill="#334155">30.0s</text>
+  <rect x="80" y="278.6" width="133.0" height="86.4" fill="#ecfdf5" opacity="0.75"/>
+  <text x="88" y="357" font-size="10.5" font-weight="700" fill="#047857">★ Vùng tối ưu Pareto</text>
+  <line x1="80" y1="95" x2="80" y2="365" stroke="#334155" stroke-width="1.5"/>
+  <line x1="80" y1="365" x2="460" y2="365" stroke="#334155" stroke-width="1.5"/>
+  <text x="270" y="403" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">Thời gian truy vấn T_query (giây)</text>
+  <text x="22" y="230" transform="rotate(-90 22 230)" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">Exposure Rate (% bản ghi bị giải mã)</text>
+  <polygon points="380.8,179.8 373.8,192.8 387.8,192.8" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="372.8" y="175.8" text-anchor="end" font-size="10.5" font-weight="700" fill="#dc2626">Pure HE (23.75s, 66.0%)</text>
+  <rect x="75.1" y="358.2" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="80.0" cy="363.2" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <rect x="75.1" y="334.8" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="89.1" y="329.8" font-size="10" font-weight="600" fill="#2563eb">SSE [Vừa (2 từ AND)] (9.3%)</text>
+  <circle cx="82.4" cy="361.4" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="92.4" y="365.4" font-size="10.5" font-weight="700" fill="#059669">Hybrid [Vừa (2 từ AND)] (0.19s, 1.3%)</text>
+  <rect x="75.1" y="324.0" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="85.1" cy="359.6" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <rect x="75.5" y="280.8" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="89.5" y="277.8" font-size="10" font-weight="600" fill="#2563eb">SSE [Toàn bộ OR] (29.3%)</text>
+  <circle cx="106.1" cy="343.4" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="116.1" y="334.4" font-size="10.5" font-weight="700" fill="#059669">Hybrid [Toàn bộ OR] (2.06s, 8.0%)</text>
+  <text x="745" y="81" text-anchor="middle" font-size="14" font-weight="600" fill="#1e293b">(b) Tập Autospy (N=300)</text>
+  <line x1="555" y1="365.0" x2="935" y2="365.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="547" y="369.0" text-anchor="end" font-size="11" fill="#334155">0%</text>
+  <line x1="555" y1="311.0" x2="935" y2="311.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="547" y="315.0" text-anchor="end" font-size="11" fill="#334155">20%</text>
+  <line x1="555" y1="257.0" x2="935" y2="257.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="547" y="261.0" text-anchor="end" font-size="11" fill="#334155">40%</text>
+  <line x1="555" y1="203.0" x2="935" y2="203.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="547" y="207.0" text-anchor="end" font-size="11" fill="#334155">60%</text>
+  <line x1="555" y1="149.0" x2="935" y2="149.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="547" y="153.0" text-anchor="end" font-size="11" fill="#334155">80%</text>
+  <line x1="555" y1="95.0" x2="935" y2="95.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="547" y="99.0" text-anchor="end" font-size="11" fill="#334155">100%</text>
+  <line x1="555.0" y1="95" x2="555.0" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="555.0" y="383" text-anchor="middle" font-size="11" fill="#334155">0.00s</text>
+  <line x1="681.7" y1="95" x2="681.7" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="681.7" y="383" text-anchor="middle" font-size="11" fill="#334155">50.0s</text>
+  <line x1="808.3" y1="95" x2="808.3" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="808.3" y="383" text-anchor="middle" font-size="11" fill="#334155">100s</text>
+  <line x1="935.0" y1="95" x2="935.0" y2="365" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="935.0" y="383" text-anchor="middle" font-size="11" fill="#334155">150s</text>
+  <rect x="555" y="278.6" width="133.0" height="86.4" fill="#ecfdf5" opacity="0.75"/>
+  <text x="563" y="357" font-size="10.5" font-weight="700" fill="#047857">★ Vùng tối ưu Pareto</text>
+  <line x1="555" y1="95" x2="555" y2="365" stroke="#334155" stroke-width="1.5"/>
+  <line x1="555" y1="365" x2="935" y2="365" stroke="#334155" stroke-width="1.5"/>
+  <text x="745" y="403" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">Thời gian truy vấn T_query (giây)</text>
+  <polygon points="804.6,160.0 797.6,173.0 811.6,173.0" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="796.6" y="156.0" text-anchor="end" font-size="10.5" font-weight="700" fill="#dc2626">Pure HE (98.53s, 73.3%)</text>
+  <rect x="550.0" y="359.1" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="555.0" cy="364.1" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <rect x="550.0" y="347.4" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="564.0" y="342.4" font-size="10" font-weight="600" fill="#2563eb">SSE [Vừa (2 từ AND)] (4.7%)</text>
+  <circle cx="555.5" cy="363.2" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="565.5" y="367.2" font-size="10.5" font-weight="700" fill="#059669">Hybrid [Vừa (2 từ AND)] (0.19s, 0.7%)</text>
+  <rect x="550.0" y="333.0" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="557.3" cy="359.6" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <rect x="550.2" y="294.3" width="10" height="10" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>
+  <text x="564.2" y="291.3" font-size="10" font-weight="600" fill="#2563eb">SSE [Toàn bộ OR] (24.3%)</text>
+  <circle cx="569.4" cy="339.8" r="6" fill="#059669" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="579.4" y="330.8" font-size="10.5" font-weight="700" fill="#059669">Hybrid [Toàn bộ OR] (5.70s, 9.3%)</text>
+  <rect x="95" y="437" width="10" height="10" fill="#2563eb"/>
+  <text x="112" y="446" font-size="11.5" font-weight="600" fill="#1e293b">Pure SSE (Nhanh, lộ C&#x27;_2 &amp;amp; OR rộng)</text>
+  <polygon points="375,435 369,447 381,447" fill="#dc2626"/>
+  <text x="387" y="446" font-size="11.5" font-weight="600" fill="#1e293b">Pure HE (Kém lọc từ khóa, O(N²))</text>
+  <circle cx="650" cy="442" r="6" fill="#059669"/>
+  <text x="662" y="446" font-size="11.5" font-weight="600" fill="#1e293b">Hybrid SSE+HE (Tối ưu Pareto)</text>
+</svg>
