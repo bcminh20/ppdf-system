@@ -41,7 +41,6 @@ MIME_EXPECTED_EXTENSIONS: dict[str, set[str]] = {
     "image/jpeg": {"jpg", "jpeg"},
     "image/gif": {"gif"},
     "image/bmp": {"bmp"},
-    "text/plain": {"txt", "log", "csv", "ini"},
 }
 
 

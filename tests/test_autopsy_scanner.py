@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ppdf.autopsy_scanner import (
     collect_benign_autopsy_files,
+    detect_db_ext_mismatch,
     discover_autopsy_cases,
     extract_autopsy_corpus,
     is_autopsy_root,
@@ -277,6 +278,13 @@ class TestAutopsyScanner(unittest.TestCase):
                 con_rm2.close()
 
             docs = extract_autopsy_corpus(autopsy_dir, sources=("PC", "RM1", "RM2"))
+            self.assertFalse(detect_db_ext_mismatch("text/plain", "json"))
+            self.assertTrue(
+                detect_db_ext_mismatch(
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "png",
+                )
+            )
             landscape = [d for d in docs if "landscape.png" in d.canonical_path]
             self.assertEqual(len(landscape), 1)
             self.assertTrue(landscape[0].extension_mismatch)
